@@ -12,7 +12,7 @@ enriched with MyAnimeList metadata and anime adaptation data.
 
 ## Database schema
 
-Database: `manga_sales` (MySQL, localhost:3306, user `root`, no password).
+Database: `manga_sales` (MySQL, `localhost:3306`, user `root`, no password).
 
 | Table | Purpose |
 |---|---|
@@ -110,6 +110,16 @@ Routing via React Router.
 All calls go through `frontend/src/api.js`, which wraps `fetch` against
 `http://localhost:8000` and exposes one method per endpoint.
 
-## Running
+## Running the project
 
-### Backend
+Both servers must be running at the same time: the API on `:8000` and the frontend dev
+server on `:5173`. The frontend expects the API at `http://localhost:8000` (hardcoded in
+`frontend/src/api.js`).
+
+### Prerequisites
+
+- Python 3.13
+- Node.js + npm
+- MySQL running locally with a `manga_sales` database already populated
+
+Python dependencies:
