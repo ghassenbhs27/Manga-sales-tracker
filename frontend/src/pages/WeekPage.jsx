@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api.js";
+import { usePageTitle } from "../hooks/usePageTitle.js";
 
 function formatWeekLabel(start, end) {
   const s = new Date(start);
@@ -25,6 +26,12 @@ export default function WeekPage() {
     queryKey: ["week", weekId],
     queryFn: () => api.week(weekId),
   });
+
+  usePageTitle(
+    weekQuery.data
+      ? `${weekQuery.data.week.start_date} – ${weekQuery.data.week.end_date}`
+      : null
+  );
 
   if (weekQuery.isLoading) {
     return <div className="loading">Loading week…</div>;

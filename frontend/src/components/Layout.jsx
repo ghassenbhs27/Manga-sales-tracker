@@ -14,6 +14,7 @@ export default function Layout() {
             <Link to="/">Latest</Link>
             <Link to="/leaderboards">Leaderboards</Link>
             <Link to="/compare/volumes">Compare</Link>
+            <Link to="/stats">Stats</Link>
           </nav>
         </div>
       </header>

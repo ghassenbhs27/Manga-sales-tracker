@@ -10,6 +10,7 @@ async function get(path) {
 
 export const api = {
   health: () => get("/health"),
+  stats: () => get("/stats"),
 
   latestWeek: () => get("/weeks/latest"),
   listWeeks: (limit = 50, offset = 0) =>
@@ -18,7 +19,10 @@ export const api = {
 
   searchSeries: (q) => get(`/series?q=${encodeURIComponent(q)}`),
   series: (id) => get(`/series/${id}`),
+  seriesAdaptations: (id) => get(`/series/${id}/adaptations`),
+  seriesImpact: (id) => get(`/series/${id}/impact`),
   seriesSales: (id) => get(`/series/${id}/sales`),
+  seriesSalesYearly: (id) => get(`/series/${id}/sales-yearly`),
 
   searchVolumes: (q) => get(`/volumes/search?q=${encodeURIComponent(q)}`),
   volume: (id) => get(`/volumes/${id}`),

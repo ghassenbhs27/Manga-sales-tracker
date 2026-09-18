@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api.js";
 import VolumeChart from "../components/VolumeChart.jsx";
+import { usePageTitle } from "../hooks/usePageTitle.js";
 
 function formatNumber(n) {
   if (n === null || n === undefined) return "—";
@@ -35,6 +36,12 @@ export default function VolumePage() {
     queryKey: ["volume", volumeId],
     queryFn: () => api.volume(volumeId),
   });
+
+  usePageTitle(
+    volumeQuery.data
+      ? `${volumeQuery.data.volume.series_name} #${volumeQuery.data.volume.volume_number}`
+      : null
+  );
 
   if (volumeQuery.isLoading) {
     return <div className="loading">Loading volume…</div>;

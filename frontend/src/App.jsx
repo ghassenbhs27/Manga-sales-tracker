@@ -6,6 +6,8 @@ import SeriesPage from "./pages/SeriesPage.jsx";
 import VolumePage from "./pages/VolumePage.jsx";
 import LeaderboardsPage from "./pages/LeaderboardsPage.jsx";
 import ComparePage from "./pages/ComparePage.jsx";
+import NotFoundPage from "./pages/NotFoundPage.jsx";
+import StatsPage from "./pages/StatsPage.jsx";
 
 export default function App() {
   return (
@@ -17,6 +19,8 @@ export default function App() {
         <Route path="/volumes/:volumeId" element={<VolumePage />} />
         <Route path="/leaderboards" element={<LeaderboardsPage />} />
         <Route path="/compare/:type" element={<ComparePage />} />
+        <Route path="/stats" element={<StatsPage />} />
+        <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>
   );

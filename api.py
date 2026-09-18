@@ -4,6 +4,7 @@ Run:  python api.py
 Docs: http://localhost:8000/docs
 """
 
+from datetime import timedelta
 from typing import Optional
 
 import mysql.connector
@@ -246,8 +247,140 @@ def get_series(series_id: int):
     )
     summary = cur.fetchone()
 
+    # Fetch metadata (may not exist)
+    cur.execute(
+        """
+        SELECT mal_id, title, title_english, title_japanese, type,
+               genres, themes, demographics, authors, serializations,
+               synopsis, image_url, score, members, match_score
+        FROM series_metadata
+        WHERE series_id = %s
+        """,
+        (series_id,),
+    )
+    metadata = cur.fetchone()
+
     cur.close(); conn.close()
-    return {"series": series, "summary": summary, "volumes": volumes}
+    return {
+        "series": series,
+        "summary": summary,
+        "volumes": volumes,
+        "metadata": metadata,
+    }
+
+
+@app.get("/series/{series_id}/adaptations")
+def get_series_adaptations(series_id: int):
+    """Anime adaptations linked to a series."""
+    conn = db(); cur = conn.cursor(dictionary=True)
+
+    cur.execute("SELECT id FROM series WHERE id = %s", (series_id,))
+    if not cur.fetchone():
+        cur.close(); conn.close()
+        raise HTTPException(404, "series not found")
+
+    cur.execute(
+        """
+        SELECT  id,
+                mal_id,
+                title,
+                title_english,
+                type,
+                aired_from,
+                aired_to,
+                year,
+                season,
+                episodes,
+                studios,
+                score,
+                members,
+                match_score
+        FROM series_adaptations
+        WHERE series_id = %s
+        ORDER BY aired_from IS NULL, aired_from, year, title
+        """,
+        (series_id,),
+    )
+    out = cur.fetchall()
+    cur.close(); conn.close()
+    return out
+
+
+@app.get("/series/{series_id}/impact")
+def get_series_impact(series_id: int):
+    """Compare eight complete sales weeks before and after the first adaptation."""
+    conn = db(); cur = conn.cursor(dictionary=True)
+
+    cur.execute("SELECT id FROM series WHERE id = %s", (series_id,))
+    if not cur.fetchone():
+        cur.close(); conn.close()
+        raise HTTPException(404, "series not found")
+
+    cur.execute(
+        """
+        SELECT id, title, title_english, type, aired_from, year, season
+        FROM series_adaptations
+        WHERE series_id = %s AND aired_from IS NOT NULL
+        ORDER BY aired_from, id
+        LIMIT 1
+        """,
+        (series_id,),
+    )
+    adaptation = cur.fetchone()
+    if not adaptation:
+        cur.close(); conn.close()
+        return None
+
+    cur.execute(
+        """
+        SELECT  w.start_date,
+                SUM(ws.weekly_copies) AS total_copies
+        FROM weekly_sales ws
+        JOIN editions e ON e.id = ws.edition_id
+        JOIN volumes  v ON v.id = e.volume_id
+        JOIN weeks    w ON w.id = ws.week_id
+        WHERE v.series_id = %s
+        GROUP BY w.id, w.start_date
+        ORDER BY w.start_date
+        """,
+        (series_id,),
+    )
+    weekly = cur.fetchall()
+    cur.close(); conn.close()
+
+    event_date = adaptation["aired_from"]
+    pre = [
+        row for row in weekly
+        if event_date - timedelta(days=56) <= row["start_date"] < event_date
+    ]
+    post = [
+        row for row in weekly
+        if event_date <= row["start_date"] < event_date + timedelta(days=56)
+    ]
+
+    def average(rows):
+        if len(rows) < 8:
+            return None
+        return sum(row["total_copies"] for row in rows) / len(rows)
+
+    pre_avg = average(pre)
+    post_avg = average(post)
+    absolute_boom = post_avg - pre_avg if pre_avg is not None and post_avg is not None else None
+    percentage_boom = (
+        absolute_boom / pre_avg * 100
+        if absolute_boom is not None and pre_avg > 0
+        else None
+    )
+
+    return {
+        "adaptation": adaptation,
+        "pre_avg": pre_avg,
+        "post_avg": post_avg,
+        "absolute_boom": absolute_boom,
+        "percentage_boom": percentage_boom,
+        "pre_weeks": len(pre),
+        "post_weeks": len(post),
+    }
 
 
 @app.get("/series/{series_id}/sales")
@@ -274,6 +407,29 @@ def get_series_sales(series_id: int):
         WHERE v.series_id = %s
         GROUP BY w.id, w.start_date, w.end_date
         ORDER BY w.start_date
+        """,
+        (series_id,),
+    )
+    out = cur.fetchall()
+    cur.close(); conn.close()
+    return out
+
+
+@app.get("/series/{series_id}/sales-yearly")
+def get_series_sales_yearly(series_id: int):
+    """Yearly totals for a series — for series-vs-series comparison."""
+    conn = db(); cur = conn.cursor(dictionary=True)
+    cur.execute(
+        """
+        SELECT  YEAR(w.start_date) AS year,
+                SUM(ws.weekly_copies) AS total_copies
+        FROM weekly_sales ws
+        JOIN editions e ON e.id = ws.edition_id
+        JOIN volumes  v ON v.id = e.volume_id
+        JOIN weeks    w ON w.id = ws.week_id
+        WHERE v.series_id = %s
+        GROUP BY YEAR(w.start_date)
+        ORDER BY year
         """,
         (series_id,),
     )
@@ -435,6 +591,161 @@ def get_volume(volume_id: int):
         "weekly_sales": weekly_sales,
         "editions": editions,
     }
+
+
+@app.get("/stats")
+def get_stats():
+    """Site-wide statistics, yearly totals, and all-time records."""
+    conn = db(); cur = conn.cursor(dictionary=True)
+
+    # ---- Totals ----
+    cur.execute("SELECT COUNT(*) AS n FROM weekly_sales")
+    sales_rows = cur.fetchone()["n"]
+
+    cur.execute("SELECT COUNT(*) AS n FROM volumes")
+    volume_count = cur.fetchone()["n"]
+
+    cur.execute("SELECT COUNT(*) AS n FROM series")
+    series_count = cur.fetchone()["n"]
+
+    cur.execute("SELECT COUNT(*) AS n FROM weeks")
+    week_count = cur.fetchone()["n"]
+
+    cur.execute("SELECT SUM(weekly_copies) AS n FROM weekly_sales")
+    total_copies = cur.fetchone()["n"] or 0
+
+    cur.execute("SELECT MIN(start_date) AS lo, MAX(end_date) AS hi FROM weeks")
+    rng = cur.fetchone()
+
+    totals = {
+        "sales_rows": sales_rows,
+        "volumes": volume_count,
+        "series": series_count,
+        "weeks": week_count,
+        "total_copies": total_copies,
+        "first_week": str(rng["lo"]) if rng["lo"] else None,
+        "last_week": str(rng["hi"]) if rng["hi"] else None,
+    }
+
+    # ---- Yearly ----
+    cur.execute(
+        """
+        SELECT  YEAR(w.start_date) AS year,
+                SUM(ws.weekly_copies) AS total_copies,
+                COUNT(DISTINCT v.series_id) AS series_count,
+                COUNT(DISTINCT w.id) AS weeks
+        FROM weekly_sales ws
+        JOIN editions e ON e.id = ws.edition_id
+        JOIN volumes  v ON v.id = e.volume_id
+        JOIN weeks    w ON w.id = ws.week_id
+        GROUP BY YEAR(w.start_date)
+        ORDER BY year
+        """
+    )
+    yearly = cur.fetchall()
+
+    # ---- Records ----
+
+    # Biggest debut (highest first-week sales of any volume)
+    cur.execute(
+        """
+        WITH first_weeks AS (
+            SELECT e.volume_id, MIN(w.start_date) AS first_date
+            FROM weekly_sales ws
+            JOIN editions e ON e.id = ws.edition_id
+            JOIN weeks    w ON w.id = ws.week_id
+            GROUP BY e.volume_id
+        )
+        SELECT  s.id   AS series_id,
+                s.name AS series_name,
+                v.id   AS volume_id,
+                v.volume_number,
+                w.start_date,
+                SUM(ws.weekly_copies) AS first_week_copies
+        FROM first_weeks fw
+        JOIN volumes  v  ON v.id = fw.volume_id
+        JOIN series   s  ON s.id = v.series_id
+        JOIN editions e  ON e.volume_id = v.id
+        JOIN weekly_sales ws ON ws.edition_id = e.id
+        JOIN weeks    w  ON w.id = ws.week_id
+        WHERE w.start_date = fw.first_date
+        GROUP BY s.id, s.name, v.id, v.volume_number, w.start_date
+        ORDER BY first_week_copies DESC
+        LIMIT 1
+        """
+    )
+    biggest_debut = cur.fetchone()
+
+    # Biggest single week
+    cur.execute(
+        """
+        SELECT  s.id   AS series_id,
+                s.name AS series_name,
+                v.id   AS volume_id,
+                v.volume_number,
+                w.start_date,
+                ws.weekly_copies
+        FROM weekly_sales ws
+        JOIN editions e ON e.id = ws.edition_id
+        JOIN volumes  v ON v.id = e.volume_id
+        JOIN series   s ON s.id = v.series_id
+        JOIN weeks    w ON w.id = ws.week_id
+        ORDER BY ws.weekly_copies DESC
+        LIMIT 1
+        """
+    )
+    biggest_week = cur.fetchone()
+
+    # Biggest series by total copies
+    cur.execute(
+        """
+        SELECT  s.id AS series_id,
+                s.name AS series_name,
+                COUNT(DISTINCT v.id) AS volume_count,
+                SUM(ws.weekly_copies) AS total_copies
+        FROM weekly_sales ws
+        JOIN editions e ON e.id = ws.edition_id
+        JOIN volumes  v ON v.id = e.volume_id
+        JOIN series   s ON s.id = v.series_id
+        GROUP BY s.id, s.name
+        ORDER BY total_copies DESC
+        LIMIT 1
+        """
+    )
+    biggest_series = cur.fetchone()
+
+    # Longest charting volume
+    cur.execute(
+        """
+        SELECT  s.id AS series_id,
+                s.name AS series_name,
+                v.id AS volume_id,
+                v.volume_number,
+                COUNT(DISTINCT ws.week_id) AS weeks_tracked
+        FROM weekly_sales ws
+        JOIN editions e ON e.id = ws.edition_id
+        JOIN volumes  v ON v.id = e.volume_id
+        JOIN series   s ON s.id = v.series_id
+        GROUP BY s.id, s.name, v.id, v.volume_number
+        ORDER BY weeks_tracked DESC
+        LIMIT 1
+        """
+    )
+    longest_charting = cur.fetchone()
+
+    # Biggest year
+    biggest_year = max(yearly, key=lambda y: y["total_copies"]) if yearly else None
+
+    records = {
+        "biggest_debut": biggest_debut,
+        "biggest_week": biggest_week,
+        "biggest_series": biggest_series,
+        "longest_charting": longest_charting,
+        "biggest_year": biggest_year,
+    }
+
+    cur.close(); conn.close()
+    return {"totals": totals, "yearly": yearly, "records": records}
 
 
 # ---------------------------------------------------------------------------

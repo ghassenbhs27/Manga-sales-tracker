@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api.js";
+import { usePageTitle } from "../hooks/usePageTitle.js";
 
 function formatWeekLabel(start, end) {
   const s = new Date(start);
@@ -19,6 +20,7 @@ function formatNumber(n) {
 
 export default function HomePage() {
   const navigate = useNavigate();
+  usePageTitle("Latest week");
 
   const latestQuery = useQuery({
     queryKey: ["latestWeek"],

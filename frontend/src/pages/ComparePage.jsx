@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../api.js";
 import ComparisonChart from "../components/ComparisonChart.jsx";
+import { usePageTitle } from "../hooks/usePageTitle.js";
 
 function formatNumber(n) {
   if (n === null || n === undefined) return "—";
@@ -155,6 +156,7 @@ function StatsTable({ a, b, type }) {
 // --- Main page ---
 export default function ComparePage() {
   const { type } = useParams(); // "volumes" or "series"
+  usePageTitle(`Compare ${type === "volumes" ? "volumes" : "series"}`);
   const [searchParams, setSearchParams] = useSearchParams();
   const aId = searchParams.get("a");
   const bId = searchParams.get("b");
@@ -189,15 +191,15 @@ export default function ComparePage() {
           first_week: data.summary.first_week,
         };
       } else {
-        const [detail, weekly] = await Promise.all([
+        const [detail, yearly] = await Promise.all([
           api.series(aId),
-          api.seriesSales(aId),
+          api.seriesSalesYearly(aId),
         ]);
         return {
           label: detail.series.name,
           linkTo: `/series/${aId}`,
           summary: detail.summary,
-          weekly: weekly,
+          yearly: yearly,
           first_week: detail.summary.first_week,
         };
       }
@@ -218,15 +220,15 @@ export default function ComparePage() {
           first_week: data.summary.first_week,
         };
       } else {
-        const [detail, weekly] = await Promise.all([
+        const [detail, yearly] = await Promise.all([
           api.series(bId),
-          api.seriesSales(bId),
+          api.seriesSalesYearly(bId),
         ]);
         return {
           label: detail.series.name,
           linkTo: `/series/${bId}`,
           summary: detail.summary,
-          weekly: weekly,
+          yearly: yearly,
           first_week: detail.summary.first_week,
         };
       }
@@ -244,33 +246,46 @@ export default function ComparePage() {
     const A = aQuery.data;
     const B = bQuery.data;
 
-    if (alignBy === "release") {
-      const maxLen = Math.max(A.weekly.length, B.weekly.length);
-      for (let i = 0; i < maxLen; i++) {
-        chartData.push({
-          label: `Week ${i + 1}`,
-          [A.label]: A.weekly[i]?.weekly_copies ?? null,
-          [B.label]: B.weekly[i]?.weekly_copies ?? null,
+    if (type === "volumes") {
+      if (alignBy === "release") {
+        const maxLen = Math.max(A.weekly.length, B.weekly.length);
+        for (let i = 0; i < maxLen; i++) {
+          chartData.push({
+            label: `Week ${i + 1}`,
+            [A.label]: A.weekly[i]?.weekly_copies ?? null,
+            [B.label]: B.weekly[i]?.weekly_copies ?? null,
+          });
+        }
+      } else {
+        const byDate = new Map();
+        A.weekly.forEach((w) => {
+          const key = w.start_date;
+          const cur = byDate.get(key) || { label: key };
+          cur[A.label] = w.weekly_copies;
+          byDate.set(key, cur);
         });
+        B.weekly.forEach((w) => {
+          const key = w.start_date;
+          const cur = byDate.get(key) || { label: key };
+          cur[B.label] = w.weekly_copies;
+          byDate.set(key, cur);
+        });
+        chartData = Array.from(byDate.entries())
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([, v]) => v);
       }
     } else {
-      // Align by calendar date
-      const byDate = new Map();
-      A.weekly.forEach((w) => {
-        const key = w.start_date;
-        const cur = byDate.get(key) || { label: key };
-        cur[A.label] = w.weekly_copies;
-        byDate.set(key, cur);
-      });
-      B.weekly.forEach((w) => {
-        const key = w.start_date;
-        const cur = byDate.get(key) || { label: key };
-        cur[B.label] = w.weekly_copies;
-        byDate.set(key, cur);
-      });
-      chartData = Array.from(byDate.entries())
-        .sort(([a], [b]) => a.localeCompare(b))
-        .map(([, v]) => v);
+      const years = new Set();
+      A.yearly.forEach((y) => years.add(y.year));
+      B.yearly.forEach((y) => years.add(y.year));
+      const sortedYears = Array.from(years).sort((a, b) => a - b);
+      const aByYear = Object.fromEntries(A.yearly.map((y) => [y.year, y.total_copies]));
+      const bByYear = Object.fromEntries(B.yearly.map((y) => [y.year, y.total_copies]));
+      chartData = sortedYears.map((year) => ({
+        label: String(year),
+        [A.label]: aByYear[year] ?? null,
+        [B.label]: bByYear[year] ?? null,
+      }));
     }
   }
 
@@ -342,18 +357,20 @@ export default function ComparePage() {
             type={type}
           />
 
-          <div className="lb-controls" style={{ marginBottom: 12 }}>
-            <label className="lb-control">
-              <span>Align by</span>
-              <select
-                value={alignBy}
-                onChange={(e) => setAlignBy(e.target.value)}
-              >
-                <option value="release">Release week</option>
-                <option value="date">Calendar date</option>
-              </select>
-            </label>
-          </div>
+          {type === "volumes" && (
+            <div className="lb-controls" style={{ marginBottom: 12 }}>
+              <label className="lb-control">
+                <span>Align by</span>
+                <select
+                  value={alignBy}
+                  onChange={(e) => setAlignBy(e.target.value)}
+                >
+                  <option value="release">Release week</option>
+                  <option value="date">Calendar date</option>
+                </select>
+              </label>
+            </div>
+          )}
 
           <ComparisonChart data={chartData} lines={lines} xKey={xKey} />
         </>

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { api } from "../api.js";
+import { usePageTitle } from "../hooks/usePageTitle.js";
 
 function formatNumber(n) {
   if (n === null || n === undefined) return "—";
@@ -243,6 +244,7 @@ export default function LeaderboardsPage() {
   const [year, setYear] = useState("");
   const [limit, setLimit] = useState(50);
   const [seriesSort, setSeriesSort] = useState("total");
+  usePageTitle("Leaderboards");
 
   return (
     <div>
