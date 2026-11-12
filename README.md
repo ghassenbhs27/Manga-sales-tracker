@@ -10,6 +10,41 @@ enriched with MyAnimeList metadata and anime adaptation data.
 - **API**: FastAPI, read-only, served at `http://localhost:8000` (docs at `/docs`), defined in `api.py`
 - **Frontend**: React + Vite, served at `http://localhost:5173`, located in `frontend/`
 
+## Application Preview
+
+Explore Japanese manga sales history through an interactive database covering more than 18 years of Oricon weekly rankings.
+
+<p align="center">
+  <img src="artifacts/ui-screenshots/home-desktop.png" alt="Manga Sales homepage" width="100%">
+</p>
+
+<p align="center">
+  <em>The latest Oricon rankings at a glance.</em>
+</p>
+
+### Explore the application
+
+| Manga & Volume Details | Rankings Explorer |
+|:---:|:---:|
+| ![One Piece series page](artifacts/ui-screenshots/series-one-piece.png) | ![Volume rankings](artifacts/ui-screenshots/rankings-volumes.png) |
+| *Explore manga sales history, volumes and anime adaptations.* | *Discover top-selling volumes and historical records.* |
+| ![One Piece volume page](artifacts/ui-screenshots/volume-one-piece.png) | ![Anime Impact rankings](artifacts/ui-screenshots/rankings-anime-impact.png) |
+| *Follow the performance of individual volumes over time.* | *Explore the relationship between anime adaptations and manga sales.* |
+
+### Compare & Discover
+
+| Series Comparison | Volume Comparison |
+|:---:|:---:|
+| ![One Piece vs Naruto series comparison](artifacts/ui-screenshots/compare-series-one-piece-naruto.png) | ![One Piece vs Naruto volume comparison](artifacts/ui-screenshots/compare-volumes-one-piece-naruto.png) |
+| *Compare the historical performance of One Piece and Naruto.* | *Compare weekly sales trajectories across individual volumes.* |
+
+| Browse Studios | Statistical Overview |
+|:---:|:---:|
+| ![Anime studio detail page](artifacts/ui-screenshots/browse-studio-detail.png) | ![Manga sales statistics](artifacts/ui-screenshots/stats-desktop.png) |
+| *Discover anime adaptations and their associated studios.* | *Explore historical trends and dataset-wide statistics.* |
+
+More screenshots are available in [`artifacts/ui-screenshots/`](artifacts/ui-screenshots/).
+
 ## Database schema
 
 Database: `manga_sales` (MySQL, `localhost:3306`, user `root`, no password).
