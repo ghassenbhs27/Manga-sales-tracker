@@ -29,3 +29,37 @@ Thumbs.db
 .idea/
 # Local browser automation profile
 /artifacts/edge-cdp-profile/
+
+# Private development notes
+/Plans.txt
+/New Features.txt
+/02novcheckpoint.txt
+/Capture d'écran 2026-11-08 015829.png
+
+# Local browser profiles and caches
+/artifacts/edge-cdp-profile/
+
+# Credentials and environment files
+credentials.json
+.env
+.env.*
+!.env.example
+
+# Python generated files
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Frontend generated files
+node_modules/
+frontend/dist/
+
+# Logs and temporary files
+*.log
+*.tmp
+*.bak
+
+
+# Unselected local screenshots
+/Capture*
