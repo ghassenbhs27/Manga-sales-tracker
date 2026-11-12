@@ -55,14 +55,26 @@ export default function SeriesChart({ seriesId, adaptations = [] }) {
     return null;
   }
 
-  const eventWeeks = adaptations.reduce((events, adaptation) => {
+  const eventWeeks = adaptations
+    .filter((adaptation) => adaptation.type === "TV" || adaptation.type === "Movie")
+    .reduce((events, adaptation) => {
     if (!adaptation.aired_from) return events;
     const airedTime = new Date(adaptation.aired_from).getTime();
     const nearest = data.reduce((best, row) => {
       const distance = Math.abs(new Date(row.start_date).getTime() - airedTime);
       return !best || distance < best.distance ? { row, distance } : best;
     }, null);
-    if (!nearest || events.some((event) => event.start_date === nearest.row.start_date)) {
+    if (!nearest) {
+      return events;
+    }
+    const existing = events.find(
+      (event) => event.start_date === nearest.row.start_date
+    );
+    if (existing) {
+      const label = adaptation.type || "Anime";
+      if (!existing.label.split(" · ").includes(label)) {
+        existing.label = `${existing.label} · ${label}`;
+      }
       return events;
     }
     return [
@@ -72,7 +84,11 @@ export default function SeriesChart({ seriesId, adaptations = [] }) {
         label: adaptation.type || "Anime",
       },
     ];
-  }, []);
+    }, [])
+    .map((event, index) => ({
+      ...event,
+      labelOffset: (index % 3) * 14,
+    }));
 
   return (
     <div className="card" style={{ padding: "20px 16px 8px", marginBottom: 24 }}>
@@ -117,6 +133,7 @@ export default function SeriesChart({ seriesId, adaptations = [] }) {
                 position: "insideTop",
                 fill: "#ffc857",
                 fontSize: 10,
+                dy: event.labelOffset,
               }}
             />
           ))}

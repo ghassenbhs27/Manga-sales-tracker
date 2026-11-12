@@ -55,7 +55,7 @@ export default function VolumePage() {
     );
   }
 
-  const { volume, summary, weekly_sales, editions } = volumeQuery.data;
+  const { volume, summary, weekly_sales, editions, adaptations } = volumeQuery.data;
 
   const volumeLabel =
     volume.volume_number > 0 ? `#${volume.volume_number}` : "";
@@ -64,17 +64,39 @@ export default function VolumePage() {
     : volume.series_name;
 
   const showEditions = editions.length > 1;
+  const chartedAdaptation = (adaptations ?? []).find((adaptation) =>
+    weekly_sales.some((week) => {
+      const start = new Date(week.start_date);
+      const end = new Date(week.end_date);
+      return start <= new Date(adaptation.aired_from) && new Date(adaptation.aired_from) <= end;
+    })
+  );
 
   return (
-    <div>
+    <div className="volume-profile-page">
       <div className="week-header">
-        <div>
+        <div className="page-intro">
           <p className="subtle" style={{ marginBottom: 4 }}>
             <Link to={`/series/${volume.series_id}`} className="link">
               ← Back to {volume.series_name}
             </Link>
           </p>
-          <h1>{displayTitle}</h1>
+          <div className="volume-hero">
+            {volume.image_url ? <img className="volume-hero-cover" src={volume.image_url} alt="" /> : <span className="volume-hero-cover volume-hero-cover-empty" aria-hidden="true">M</span>}
+            <div>
+              <h1>{displayTitle}</h1>
+              <p className="subtle volume-context-label">Volume performance across recorded ranking weeks</p>
+            </div>
+          </div>
+          {chartedAdaptation && (
+            <span className="series-context-badge">
+              Charted during {chartedAdaptation.type || "anime"}
+              {chartedAdaptation.season ? ` ${chartedAdaptation.season}` : ""}
+              {chartedAdaptation.aired_from
+                ? ` (aired ${formatDate(chartedAdaptation.aired_from)}${chartedAdaptation.aired_to ? ` – ${formatDate(chartedAdaptation.aired_to)}` : ""})`
+                : ""}
+            </span>
+          )}
         </div>
         <div className="week-nav">
           <Link
@@ -106,6 +128,7 @@ export default function VolumePage() {
         </div>
       </div>
 
+      <section className="volume-overview" aria-label="Volume performance overview">
       <div className="stats-grid">
         <div className="stat">
           <div className="stat-label">First week</div>
@@ -134,11 +157,14 @@ export default function VolumePage() {
           <div className="stat-value">{summary.weeks_tracked ?? "—"}</div>
         </div>
       </div>
+      </section>
 
       <VolumeChart data={weekly_sales} />
 
       {showEditions && (
-        <div className="card" style={{ padding: 0, marginBottom: 24 }}>
+        <section className="volume-section card detail-table-card" aria-labelledby="edition-breakdown-title">
+          <h2 id="edition-breakdown-title" className="section-heading">Edition breakdown</h2>
+          <p className="subtle table-note">Edition figures are included in the aggregated volume totals; do not add them to the total recorded figure again.</p>
           <table>
             <thead>
               <tr>
@@ -159,10 +185,11 @@ export default function VolumePage() {
               ))}
             </tbody>
           </table>
-        </div>
+        </section>
       )}
 
-      <div className="card" style={{ padding: 0 }}>
+      <section className="volume-section card detail-table-card" aria-labelledby="ranking-history-title">
+        <h2 id="ranking-history-title" className="section-heading">Ranking history</h2>
         <table>
           <thead>
             <tr>
@@ -189,7 +216,7 @@ export default function VolumePage() {
             ))}
           </tbody>
         </table>
-      </div>
+      </section>
     </div>
   );
 }

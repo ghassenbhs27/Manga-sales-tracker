@@ -1,4 +1,4 @@
-import { Routes, Route } from "react-router-dom";
+import { Navigate, Routes, Route } from "react-router-dom";
 import Layout from "./components/Layout.jsx";
 import HomePage from "./pages/HomePage.jsx";
 import WeekPage from "./pages/WeekPage.jsx";
@@ -8,6 +8,8 @@ import LeaderboardsPage from "./pages/LeaderboardsPage.jsx";
 import ComparePage from "./pages/ComparePage.jsx";
 import NotFoundPage from "./pages/NotFoundPage.jsx";
 import StatsPage from "./pages/StatsPage.jsx";
+import YearPage from "./pages/YearPage.jsx";
+import BrowsePage from "./pages/BrowsePage.jsx";
 
 export default function App() {
   return (
@@ -20,6 +22,11 @@ export default function App() {
         <Route path="/leaderboards" element={<LeaderboardsPage />} />
         <Route path="/compare/:type" element={<ComparePage />} />
         <Route path="/stats" element={<StatsPage />} />
+        <Route path="/year/:year" element={<YearPage />} />
+        <Route path="/insights" element={<Navigate to="/leaderboards?category=adaptation-boost" replace />} />
+        <Route path="/adaptations" element={<NotFoundPage />} />
+        <Route path="/:section/:value" element={<BrowsePage />} />
+        <Route path="/:section" element={<BrowsePage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

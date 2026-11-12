@@ -69,7 +69,7 @@ export default function YearlyChart() {
             content={<CustomTooltip />}
             cursor={{ fill: "rgba(255,255,255,0.04)" }}
           />
-          <Bar dataKey="total_copies" radius={[4, 4, 0, 0]}>
+          <Bar dataKey="total_copies" radius={[4, 4, 0, 0]} isAnimationActive={false}>
             {data.map((entry) => (
               <Cell
                 key={entry.year}

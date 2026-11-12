@@ -122,6 +122,10 @@ function StatsTable({ a, b, type }) {
         ]
       : [
           ["Volumes tracked", a.volume_count, b.volume_count],
+          ["MAL score", a.mal_score?.toFixed?.(2) ?? "—", b.mal_score?.toFixed?.(2) ?? "—"],
+          ["MAL members", a.mal_members?.toLocaleString?.("en-US") ?? "—", b.mal_members?.toLocaleString?.("en-US") ?? "—"],
+          ["Adaptations", a.adaptation_count ?? "—", b.adaptation_count ?? "—"],
+          ["First studio", a.first_studio ?? "—", b.first_studio ?? "—"],
           ["First week", formatDate(a.first_week), formatDate(b.first_week)],
           ["Last week", formatDate(a.last_week), formatDate(b.last_week)],
           ["Total recorded", formatNumber(a.total_recorded), formatNumber(b.total_recorded)],
@@ -153,6 +157,28 @@ function StatsTable({ a, b, type }) {
   );
 }
 
+function ComparisonSummary({ a, b }) {
+  const totalA = a.summary.total_recorded;
+  const totalB = b.summary.total_recorded;
+  const avgA = a.summary.average_per_volume;
+  const avgB = b.summary.average_per_volume;
+  const statements = [];
+  if (totalA != null && totalB != null && totalA !== totalB) {
+    statements.push(`${a.label} has higher total recorded sales.`);
+    if (totalB > totalA) statements[statements.length - 1] = `${b.label} has higher total recorded sales.`;
+  }
+  if (avgA != null && avgB != null && avgA !== avgB) {
+    statements.push(`${avgA > avgB ? a.label : b.label} has higher average recorded sales per tracked volume.`);
+  }
+  if (statements.length === 0) return null;
+  return (
+    <div className="comparison-summary">
+      <strong>Comparison at a glance</strong>
+      <ul>{statements.map((statement) => <li key={statement}>{statement}</li>)}</ul>
+    </div>
+  );
+}
+
 // --- Main page ---
 export default function ComparePage() {
   const { type } = useParams(); // "volumes" or "series"
@@ -162,16 +188,11 @@ export default function ComparePage() {
   const bId = searchParams.get("b");
   const [alignBy, setAlignBy] = useState("release"); // release | date
 
-  const [a, setA] = useState(null);
-  const [b, setB] = useState(null);
-
   const prevTypeRef = useRef(null);
 
   // Reset picked items when type changes
   useEffect(() => {
     if (prevTypeRef.current !== null && prevTypeRef.current !== type) {
-      setA(null);
-      setB(null);
       setSearchParams({});
     }
     prevTypeRef.current = type;
@@ -185,21 +206,31 @@ export default function ComparePage() {
         const data = await api.volume(aId);
         return {
           label: `${data.volume.series_name} #${data.volume.volume_number}`,
+          imageUrl: data.volume.image_url,
           linkTo: `/volumes/${aId}`,
           summary: data.summary,
           weekly: data.weekly_sales,
           first_week: data.summary.first_week,
         };
       } else {
-        const [detail, yearly] = await Promise.all([
+        const [detail, yearly, adaptations] = await Promise.all([
           api.series(aId),
           api.seriesSalesYearly(aId),
+          api.seriesAdaptations(aId),
         ]);
         return {
           label: detail.series.name,
+          imageUrl: detail.metadata?.image_url,
           linkTo: `/series/${aId}`,
-          summary: detail.summary,
+          summary: {
+            ...detail.summary,
+            mal_score: detail.metadata?.score,
+            mal_members: detail.metadata?.members,
+            adaptation_count: adaptations.length,
+            first_studio: adaptations.find((adaptation) => adaptation.studios)?.studios,
+          },
           yearly: yearly,
+          adaptations,
           first_week: detail.summary.first_week,
         };
       }
@@ -214,21 +245,31 @@ export default function ComparePage() {
         const data = await api.volume(bId);
         return {
           label: `${data.volume.series_name} #${data.volume.volume_number}`,
+          imageUrl: data.volume.image_url,
           linkTo: `/volumes/${bId}`,
           summary: data.summary,
           weekly: data.weekly_sales,
           first_week: data.summary.first_week,
         };
       } else {
-        const [detail, yearly] = await Promise.all([
+        const [detail, yearly, adaptations] = await Promise.all([
           api.series(bId),
           api.seriesSalesYearly(bId),
+          api.seriesAdaptations(bId),
         ]);
         return {
           label: detail.series.name,
+          imageUrl: detail.metadata?.image_url,
           linkTo: `/series/${bId}`,
-          summary: detail.summary,
+          summary: {
+            ...detail.summary,
+            mal_score: detail.metadata?.score,
+            mal_members: detail.metadata?.members,
+            adaptation_count: adaptations.length,
+            first_studio: adaptations.find((adaptation) => adaptation.studios)?.studios,
+          },
           yearly: yearly,
+          adaptations,
           first_week: detail.summary.first_week,
         };
       }
@@ -241,6 +282,7 @@ export default function ComparePage() {
   // Build chart data
   let chartData = [];
   let xKey = "label";
+  let markers = [];
 
   if (ready) {
     const A = aQuery.data;
@@ -286,6 +328,12 @@ export default function ComparePage() {
         [A.label]: aByYear[year] ?? null,
         [B.label]: bByYear[year] ?? null,
       }));
+      markers = [
+        ...new Set([
+          ...A.adaptations.filter((a) => a.aired_from).map((a) => String(new Date(a.aired_from).getFullYear())),
+          ...B.adaptations.filter((a) => a.aired_from).map((a) => String(new Date(a.aired_from).getFullYear())),
+        ]),
+      ].map((year) => ({ x: year, label: "Anime" }));
     }
   }
 
@@ -320,10 +368,26 @@ export default function ComparePage() {
               ← Back to latest
             </Link>
           </p>
-          <h1>
-            Compare {type === "volumes" ? "volumes" : "series"}
-          </h1>
+          <h1>Compare {type === "volumes" ? "volumes" : "series"}</h1>
+          <p className="subtle">
+            Compare recorded sales using the existing {type === "volumes" ? "first-observation alignment" : "yearly totals"} methodology.
+          </p>
         </div>
+      </div>
+
+      <div className="compare-mode-switch" aria-label="Comparison type">
+        <Link
+          to="/compare/volumes"
+          className={"compare-mode" + (type === "volumes" ? " active" : "")}
+        >
+          Volumes
+        </Link>
+        <Link
+          to="/compare/series"
+          className={"compare-mode" + (type === "series" ? " active" : "")}
+        >
+          Series
+        </Link>
       </div>
 
       <div className="compare-pickers">
@@ -345,6 +409,10 @@ export default function ComparePage() {
 
       {ready && (
         <>
+          <div className="comparison-entities">
+            <div className="comparison-entity"><span className="comparison-dot comparison-dot-a" />{aQuery.data.imageUrl && <img src={aQuery.data.imageUrl} alt="" loading="lazy" />}{aQuery.data.label}</div>
+            <div className="comparison-entity"><span className="comparison-dot comparison-dot-b" />{bQuery.data.imageUrl && <img src={bQuery.data.imageUrl} alt="" loading="lazy" />}{bQuery.data.label}</div>
+          </div>
           <StatsTable
             a={{
               ...aQuery.data.summary,
@@ -356,6 +424,7 @@ export default function ComparePage() {
             }}
             type={type}
           />
+          {type === "series" && <ComparisonSummary a={aQuery.data} b={bQuery.data} />}
 
           {type === "volumes" && (
             <div className="lb-controls" style={{ marginBottom: 12 }}>
@@ -372,7 +441,13 @@ export default function ComparePage() {
             </div>
           )}
 
-          <ComparisonChart data={chartData} lines={lines} xKey={xKey} />
+          <ComparisonChart
+            data={chartData}
+            lines={lines}
+            xKey={xKey}
+            chartType={type === "volumes" ? "bar" : "line"}
+            markers={markers}
+          />
         </>
       )}
     </div>

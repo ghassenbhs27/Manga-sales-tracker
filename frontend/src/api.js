@@ -11,7 +11,19 @@ async function get(path) {
 export const api = {
   health: () => get("/health"),
   stats: () => get("/stats"),
-
+  statsGenres: () => get("/stats/genres"),
+  statsStudios: () => get("/stats/studios"),
+  statsAdaptationRate: () => get("/stats/adaptation-rate"),
+  genres: () => get("/genres"),
+  genre: (genre) => get(`/genres/${encodeURIComponent(genre)}`),
+  studios: () => get("/studios"),
+  studio: (studio) => get(`/studios/${encodeURIComponent(studio)}`),
+  authors: () => get("/authors"),
+  author: (author) => get(`/authors/${encodeURIComponent(author)}`),
+  year: (year) => get(`/year/${year}`),
+  malGap: (limit = 20) => get(`/leaderboards/mal-gap?limit=${limit}`),
+  criticsVsSales: (limit = 50) => get(`/leaderboards/critics-vs-sales?limit=${limit}`),
+  adaptationBoostLeaderboard: (limit = 50) => get(`/leaderboards/adaptation-boost?limit=${limit}`),
   latestWeek: () => get("/weeks/latest"),
   listWeeks: (limit = 50, offset = 0) =>
     get(`/weeks?limit=${limit}&offset=${offset}`),
@@ -21,6 +33,8 @@ export const api = {
   series: (id) => get(`/series/${id}`),
   seriesAdaptations: (id) => get(`/series/${id}/adaptations`),
   seriesImpact: (id) => get(`/series/${id}/impact`),
+  seriesPercentiles: (id) => get(`/series/${id}/percentiles`),
+  similarSeries: (id) => get(`/series/${id}/similar`),
   seriesSales: (id) => get(`/series/${id}/sales`),
   seriesSalesYearly: (id) => get(`/series/${id}/sales-yearly`),
 

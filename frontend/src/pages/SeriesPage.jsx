@@ -31,6 +31,7 @@ function splitPipeList(s) {
 export default function SeriesPage() {
   const { seriesId } = useParams();
   const [activeAdaptationType, setActiveAdaptationType] = useState(null);
+  const [volumeSort, setVolumeSort] = useState("number");
 
   const seriesQuery = useQuery({
     queryKey: ["series", seriesId],
@@ -45,6 +46,16 @@ export default function SeriesPage() {
   const impactQuery = useQuery({
     queryKey: ["seriesImpact", seriesId],
     queryFn: () => api.seriesImpact(seriesId),
+  });
+
+  const percentilesQuery = useQuery({
+    queryKey: ["seriesPercentiles", seriesId],
+    queryFn: () => api.seriesPercentiles(seriesId),
+  });
+
+  const similarQuery = useQuery({
+    queryKey: ["similarSeries", seriesId],
+    queryFn: () => api.similarSeries(seriesId),
   });
 
   usePageTitle(seriesQuery.data?.series?.name ?? null);
@@ -68,6 +79,17 @@ export default function SeriesPage() {
   const demographics = splitPipeList(metadata?.demographics);
   const adaptations = adaptationsQuery.data ?? [];
   const impact = impactQuery.data;
+  const percentiles = percentilesQuery.data;
+  const similarSeries = similarQuery.data ?? [];
+  const sortedVolumes = [...volumes].sort((a, b) => {
+    if (volumeSort === "total") {
+      return (b.total_recorded ?? 0) - (a.total_recorded ?? 0);
+    }
+    if (volumeSort === "first") {
+      return String(a.first_week ?? "").localeCompare(String(b.first_week ?? ""));
+    }
+    return (b.volume_number ?? 0) - (a.volume_number ?? 0);
+  });
   const adaptationGroups = adaptations.reduce((groups, adaptation) => {
     const type = adaptation.type || "Other";
     if (!groups[type]) groups[type] = [];
@@ -242,8 +264,10 @@ export default function SeriesPage() {
         </details>
       )}
 
-      {impact?.pre_avg != null && impact.post_avg != null && (
-        <section className="impact-card">
+      {(impact?.pre_avg != null && impact.post_avg != null) || percentiles ? (
+        <div className="series-signal-grid">
+          {impact?.pre_avg != null && impact.post_avg != null && (
+            <section className="impact-card">
           <div className="impact-heading">
             <div>
               <h2>Sales around anime adaptation</h2>
@@ -280,12 +304,65 @@ export default function SeriesPage() {
               </strong>
             </div>
           </div>
-        </section>
-      )}
+            </section>
+          )}
+          {percentiles && (
+            <section className="impact-card mal-signal-card">
+              <div className="impact-heading">
+                <div>
+                  <h2>MAL signal</h2>
+                  <p className="subtle">Global interest vs. domestic sales</p>
+                </div>
+              </div>
+              <div className="impact-stats mal-signal-stats">
+                <div>
+                  <span className="impact-label">MAL score</span>
+                  <strong>{Number(percentiles.mal_score).toFixed(2)}</strong>
+                </div>
+                <div>
+                  <span className="impact-label">MAL members</span>
+                  <strong>{formatNumber(percentiles.mal_members)}</strong>
+                </div>
+                <div>
+                  <span className="impact-label">Avg sales / volume</span>
+                  <strong>{formatNumber(Math.round(percentiles.average_per_volume))}</strong>
+                </div>
+                <div>
+                  <span className="impact-label">Ranks</span>
+                  <strong>
+                    Top {percentiles.mal_top_percent}% MAL / {percentiles.sales_top_percent}% sales
+                  </strong>
+                </div>
+              </div>
+              <p className="signal-verdict">
+                {percentiles.mal_top_percent <= 10 && percentiles.sales_top_percent > 40
+                  ? "Critically loved, commercially modest."
+                  : percentiles.sales_top_percent <= 10 && percentiles.mal_top_percent > 40
+                    ? "Commercially massive, critically mixed."
+                    : "Critical attention and domestic sales are broadly aligned."}
+              </p>
+            </section>
+          )}
+        </div>
+      ) : null}
 
       <SeriesChart seriesId={series.id} adaptations={adaptations} />
 
       <div className="card" style={{ padding: 0 }}>
+        <div className="series-table-toolbar">
+          <h2>Volumes</h2>
+          <label className="lb-control">
+            <span>Sort by</span>
+            <select
+              value={volumeSort}
+              onChange={(event) => setVolumeSort(event.target.value)}
+            >
+              <option value="number">Volume number</option>
+              <option value="total">Total sales</option>
+              <option value="first">First week</option>
+            </select>
+          </label>
+        </div>
         <table>
           <thead>
             <tr>
@@ -297,7 +374,7 @@ export default function SeriesPage() {
             </tr>
           </thead>
           <tbody>
-            {volumes.map((v) => (
+            {sortedVolumes.map((v) => (
               <tr key={v.volume_id}>
                 <td>
                   <Link to={`/volumes/${v.volume_id}`} className="title-link">
@@ -321,6 +398,29 @@ export default function SeriesPage() {
           </tbody>
         </table>
       </div>
+
+      {similarSeries.length > 0 && (
+        <section className="similar-section">
+          <h2>Similar series</h2>
+          <div className="similar-grid">
+            {similarSeries.map((similar) => (
+              <Link
+                to={`/series/${similar.id}`}
+                className="similar-card"
+                key={similar.id}
+              >
+                <strong>{similar.name}</strong>
+                <span>
+                  {similar.score != null
+                    ? `MAL ${Number(similar.score).toFixed(2)}`
+                    : "MAL score unavailable"}
+                </span>
+                <small>{similar.tag_overlap} shared tags</small>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

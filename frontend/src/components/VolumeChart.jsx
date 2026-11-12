@@ -39,8 +39,8 @@ export default function VolumeChart({ data }) {
   }
 
   return (
-    <div className="card" style={{ padding: "20px 16px 8px", marginBottom: 24 }}>
-      <h2 style={{ margin: "0 0 16px 8px" }}>Weekly sales</h2>
+    <div className="card volume-chart-card">
+      <h2>Weekly recorded sales</h2>
       <ResponsiveContainer width="100%" height={280}>
         <BarChart data={data} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
           <CartesianGrid stroke="#232833" vertical={false} />
@@ -76,7 +76,7 @@ export default function VolumeChart({ data }) {
             content={<CustomTooltip />}
             cursor={{ fill: "rgba(255,255,255,0.04)" }}
           />
-          <Bar dataKey="weekly_copies" fill="#ff4d8d" radius={[3, 3, 0, 0]} />
+          <Bar dataKey="weekly_copies" fill="#ff4d8d" radius={[3, 3, 0, 0]} isAnimationActive={false} />
         </BarChart>
       </ResponsiveContainer>
     </div>

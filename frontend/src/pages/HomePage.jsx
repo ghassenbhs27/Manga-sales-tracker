@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../api.js";
+import WeeklyRankingTable from "../components/WeeklyRankingTable.jsx";
 import { usePageTitle } from "../hooks/usePageTitle.js";
 
 function formatWeekLabel(start, end) {
@@ -12,10 +13,6 @@ function formatWeekLabel(start, end) {
     "en-US",
     opts
   )}, ${year}`;
-}
-
-function formatNumber(n) {
-  return n.toLocaleString("en-US");
 }
 
 export default function HomePage() {
@@ -51,12 +48,12 @@ export default function HomePage() {
   const sales = weekQuery.data.sales;
 
   return (
-    <div>
+    <div className="sales-explorer-page">
       <div className="week-header">
-        <div>
+        <div className="page-intro">
           <h1>Weekly Manga Sales</h1>
           <p className="subtle">
-            {formatWeekLabel(week.start_date, week.end_date)}
+            Latest available dataset week · {formatWeekLabel(week.start_date, week.end_date)}
           </p>
         </div>
         <div className="week-nav">
@@ -81,48 +78,10 @@ export default function HomePage() {
         </div>
       </div>
 
-      <div className="card" style={{ padding: 0 }}>
-        <table>
-          <thead>
-            <tr>
-              <th className="rank">#</th>
-              <th>Title</th>
-              <th className="num">Weekly</th>
-              <th className="num">Overall</th>
-            </tr>
-          </thead>
-          <tbody>
-            {sales.map((row) => {
-              const rankClass =
-                row.rank === 1
-                  ? "rank-1"
-                  : row.rank === 2
-                  ? "rank-2"
-                  : row.rank === 3
-                  ? "rank-3"
-                  : "";
-              return (
-                <tr key={`${row.volume_id}-${row.edition_label ?? "std"}`}>
-                  <td className={`rank ${rankClass}`}>{row.rank}</td>
-                  <td>
-                    <Link to={`/volumes/${row.volume_id}`} className="title-link">
-                      {row.series_name}
-                      {row.volume_number > 0 && (
-                        <span className="vol-num"> #{row.volume_number}</span>
-                      )}
-                      {row.edition_label && (
-                        <span className="edition">{row.edition_label}</span>
-                      )}
-                    </Link>
-                  </td>
-                  <td className="num">{formatNumber(row.weekly_copies)}</td>
-                  <td className="num muted-num">{formatNumber(row.cumulative_copies)}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+      <section aria-labelledby="latest-ranking-title">
+        <h2 id="latest-ranking-title" className="sr-only">Latest weekly ranking</h2>
+        <WeeklyRankingTable sales={sales} />
+      </section>
 
       <p className="subtle" style={{ marginTop: 20 }}>
         <Link to="/leaderboards" className="link">

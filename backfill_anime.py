@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS series_adaptations (
     season          VARCHAR(16),
     episodes        INT,
     studios         VARCHAR(512),
+    image_url       VARCHAR(512),
     score           DECIMAL(4,2),
     members         INT,
     match_score     DECIMAL(4,3),
@@ -50,8 +51,8 @@ CREATE TABLE IF NOT EXISTS series_adaptations (
 INSERT_SQL = """
 INSERT INTO series_adaptations (
     series_id, mal_id, title, title_english, type, aired_from, aired_to,
-    year, season, episodes, studios, score, members, match_score
-) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+    year, season, episodes, studios, image_url, score, members, match_score
+) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
 """
 
 
@@ -69,6 +70,12 @@ def similarity(left: str, right: str) -> float:
     if left.startswith(right) or right.startswith(left):
         return 0.85
     return difflib.SequenceMatcher(None, left, right).ratio()
+
+
+def starts_with_title_boundary(left: str, right: str) -> bool:
+    if not left.startswith(right):
+        return False
+    return len(left) == len(right) or not left[len(right)].isalnum()
 
 
 def parse_int(value: str):
@@ -105,9 +112,15 @@ def load_anime_rows(path):
     with open(path, "r", encoding="utf-8-sig", newline="") as csv_file:
         reader = csv.DictReader(csv_file)
         rows = []
+        seen_mal_ids = set()
         for row in reader:
             if row.get("source", "").strip().lower() != "manga":
                 continue
+            mal_id = parse_int(row.get("mal_id", ""))
+            if mal_id is not None and mal_id in seen_mal_ids:
+                continue
+            if mal_id is not None:
+                seen_mal_ids.add(mal_id)
             row["_forms"] = [
                 normalize_title(row.get("title")),
                 normalize_title(row.get("title_english")),
@@ -117,33 +130,30 @@ def load_anime_rows(path):
         return rows
 
 
-def find_matches(series_name, anime_rows):
+def find_matches(series_name, anime_by_form):
     normalized_name = normalize_title(series_name)
-    matches = []
     if not normalized_name:
-        return matches
-
-    for row in anime_rows:
-        best_score = 0.0
-        for candidate in row["_forms"]:
-            if not candidate:
-                continue
-            if normalized_name == candidate:
-                best_score = 1.0
-                break
-            if normalized_name.startswith(candidate) or candidate.startswith(normalized_name):
-                best_score = max(best_score, 0.85)
-                continue
-            matcher = difflib.SequenceMatcher(None, normalized_name, candidate)
-            if matcher.quick_ratio() >= 0.85:
-                best_score = max(best_score, matcher.ratio())
-
-        if best_score >= 0.85:
-            matches.append((row, best_score))
+        return []
+    matches = []
+    seen_mal_ids = set()
+    for row in anime_by_form.get(normalized_name, []):
+        mal_id = row.get("mal_id")
+        if mal_id in seen_mal_ids:
+            continue
+        seen_mal_ids.add(mal_id)
+        matches.append((row, 1.0))
     return matches
 
 
 def row_values(series_id, row, match_score):
+    studios = []
+    seen_studios = set()
+    for studio in (row.get("studios") or "").split("|"):
+        studio = WHITESPACE_RE.sub(" ", studio).strip()
+        key = studio.casefold()
+        if studio and key not in seen_studios:
+            studios.append(studio)
+            seen_studios.add(key)
     return (
         series_id,
         parse_int(row.get("mal_id", "")),
@@ -155,7 +165,8 @@ def row_values(series_id, row, match_score):
         parse_int(row.get("year", "")),
         row.get("season") or None,
         parse_int(row.get("episodes", "")),
-        row.get("studios") or None,
+        "|".join(studios) or None,
+        row.get("image_url") or None,
         parse_float(row.get("score", "")),
         parse_int(row.get("members", "")),
         round(match_score, 3),
@@ -187,15 +198,28 @@ def insert_pending(cur, conn, pending):
 def main():
     csv_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), CSV_FILE)
     anime_rows = load_anime_rows(csv_path)
+    anime_by_form = {}
+    for row in anime_rows:
+        for form in row["_forms"]:
+            if form:
+                anime_by_form.setdefault(form, []).append(row)
 
     conn = mysql.connector.connect(**DB_CONFIG)
     cur = conn.cursor(dictionary=True)
     try:
         cur.execute(CREATE_TABLE_SQL)
+        try:
+            cur.execute("ALTER TABLE series_adaptations ADD COLUMN image_url VARCHAR(512)")
+        except mysql.connector.Error as exc:
+            if exc.errno != 1060:
+                raise
         conn.commit()
 
         cur.execute("SELECT id, name FROM series")
         series_rows = cur.fetchall()
+        if os.environ.get("REBUILD_ANIME_ASSOCIATIONS") == "1":
+            cur.execute("DELETE FROM series_adaptations")
+            conn.commit()
         cur.execute("SELECT DISTINCT series_id FROM series_adaptations")
         existing_ids = {row["series_id"] for row in cur.fetchall()}
 
@@ -211,7 +235,7 @@ def main():
                 continue
 
             processed += 1
-            matches = find_matches(series["name"], anime_rows)
+            matches = find_matches(series["name"], anime_by_form)
             if matches:
                 with_adaptation += 1
                 for row, score in matches:

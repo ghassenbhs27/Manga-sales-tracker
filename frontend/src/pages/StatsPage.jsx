@@ -54,6 +54,55 @@ function RecordCard({ title, primary, secondary, tertiary, to }) {
   );
 }
 
+function InsightSection({ title, description, query, columns, renderCell }) {
+  if (query.isLoading) {
+    return (
+      <section className="stats-section">
+        <h2 className="stats-section-title">{title}</h2>
+        <div className="loading">Loading…</div>
+      </section>
+    );
+  }
+  if (query.error) {
+    return (
+      <section className="stats-section">
+        <h2 className="stats-section-title">{title}</h2>
+        <div className="error">Failed to load this section.</div>
+      </section>
+    );
+  }
+  return (
+    <section className="stats-section">
+      <h2 className="stats-section-title">{title}</h2>
+      <p className="subtle stats-section-description">{description}</p>
+      <div className="card stats-table-card">
+        <table>
+          <thead>
+            <tr>
+              {columns.map((column) => (
+                <th key={column.label} className={column.numeric ? "num" : ""}>
+                  {column.label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {(query.data ?? []).slice(0, 15).map((row) => (
+              <tr key={row[columns[0].key]}>
+                {columns.map((column) => (
+                  <td className={column.numeric ? "num" : ""} key={column.key}>
+                    {renderCell(row, column.key)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
 export default function StatsPage() {
   usePageTitle("Stats");
 
@@ -61,6 +110,10 @@ export default function StatsPage() {
     queryKey: ["stats"],
     queryFn: api.stats,
   });
+
+  const genreQuery = useQuery({ queryKey: ["statsGenres"], queryFn: api.statsGenres });
+  const studioQuery = useQuery({ queryKey: ["statsStudios"], queryFn: api.statsStudios });
+  const rateQuery = useQuery({ queryKey: ["statsAdaptationRate"], queryFn: api.statsAdaptationRate });
 
   if (q.isLoading) {
     return <div className="loading">Loading stats…</div>;
@@ -112,6 +165,72 @@ export default function StatsPage() {
       </div>
 
       <YearlyChart />
+
+      <div className="stats-sections">
+        <InsightSection
+          title="Genre success patterns"
+          description="Genres are ranked by median lifetime sales. Success rate means the share of series in the top quarter of observed sales, not just total copies sent."
+          query={genreQuery}
+          columns={[
+            { key: "genre", label: "Genre" },
+            { key: "series_count", label: "Series", numeric: true },
+            { key: "median_copies", label: "Median copies", numeric: true },
+            { key: "avg_debut", label: "Avg debut", numeric: true },
+            { key: "median_weeks", label: "Median weeks", numeric: true },
+            { key: "success_percent", label: "Top-quarter", numeric: true },
+            { key: "adapted_percent", label: "Adapted", numeric: true },
+          ]}
+          renderCell={(row, key) =>
+            key === "genre"
+              ? <Link to={`/genres/${encodeURIComponent(row.genre)}`} className="title-link">{row.genre}</Link>
+              : key.endsWith("percent")
+              ? `${row[key]}%`
+              : key === "median_copies" || key === "avg_debut"
+                ? formatBig(row[key])
+                : row[key] ?? "—"
+          }
+        />
+        <InsightSection
+          title="Studio success patterns"
+          description="Studios are ranked by the share of their connected manga series that reach the top quarter of observed sales. The genre column shows where their successful adaptations cluster."
+          query={studioQuery}
+          columns={[
+            { key: "studio", label: "Studio" },
+            { key: "adaptation_count", label: "Series", numeric: true },
+            { key: "successful_count", label: "Successful", numeric: true },
+            { key: "success_percent", label: "Success rate", numeric: true },
+            { key: "median_mal_score", label: "Median MAL", numeric: true },
+            { key: "successful_genres", label: "Strongest genres" },
+          ]}
+          renderCell={(row, key) =>
+            key === "studio"
+              ? <Link to={`/studios/${encodeURIComponent(row.studio)}`} className="title-link">{row.studio}</Link>
+              : key === "success_percent"
+              ? `${row[key]}%`
+              : key === "median_mal_score"
+                ? row[key]?.toFixed?.(2) ?? "—"
+                : key === "successful_genres"
+                  ? row[key]
+                  : row[key] ?? "—"
+          }
+        />
+        <InsightSection
+          title="Adaptation rate by demographic"
+          description="The share of metadata-tagged series with at least one manga adaptation, useful for seeing where anime investment is concentrated."
+          query={rateQuery}
+          columns={[
+            { key: "demographic", label: "Demographic" },
+            { key: "series_count", label: "Series", numeric: true },
+            { key: "adapted_count", label: "Adapted", numeric: true },
+            { key: "adaptation_percent", label: "Adaptation rate", numeric: true },
+          ]}
+          renderCell={(row, key) =>
+            key === "adaptation_percent"
+              ? `${row[key]}%`
+              : row[key] ?? "—"
+          }
+        />
+      </div>
 
       <h2 style={{ margin: "32px 0 16px" }}>All-time records</h2>
       <div className="records-grid">

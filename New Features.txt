@@ -1,0 +1,129 @@
+PART 1 — Enhance existing pages (no new routes)
+SeriesPage
+1. "MAL signal" card (next to the impact card)
+Show MAL score, MAL members, and where this series ranks among all series on (a) MAL score and (b) Oricon copies. Adds a one-line verdict like "Top 5% by MAL score, top 40% by sales — critically loved, commercially modest."
+→ New endpoint: GET /series/{id}/percentiles
+
+2. "Similar series" strip (bottom of page, 5 cards)
+Overlap on genres + themes + demographics, tie-broken by similar MAL score.
+→ New endpoint: GET /series/{id}/similar
+
+ComparePage
+3. Adaptation markers on the compare chart + 3 new stat rows
+Currently compares raw sales/yearly. Add: vertical markers where each series' anime premiered, and rows for MAL score, members, adaptation count, first studio. This makes the compare page answer "why did one outperform the other" instead of just "which was bigger."
+→ No new endpoint — reuse seriesAdaptations.
+
+LeaderboardsPage
+4. Three new tabs
+
+Critically Acclaimed, Commercially Ignored (high MAL score + low sales percentile)
+
+Commercially Massive, Critically Meh (inverse)
+
+Biggest Adaptation Boost (top %-lift using the boost endpoint)
+→ New endpoints: /leaderboards/critics-vs-sales, /leaderboards/adaptation-boost
+
+StatsPage
+5. Three new sections
+
+Genre breakdown table: series count, total copies, avg debut, median weeks charted, % adapted — per genre
+
+Studio leaderboard: top studios by median boost and adaptation count
+
+Adaptation rate by demographic: % of shounen/seinen/josei series that got an anime
+→ New endpoints: /stats/genres, /stats/studios, /stats/adaptation-rate
+
+VolumePage
+6. "Series context" line
+If the volume's chart run overlapped a series anime premiere, show a small badge: "Charted during anime S1 (aired Apr–Jun 2023)." No chart changes, just context.
+→ No new endpoint — the parent series detail already returns what's needed.
+
+PART 2 — New pages
+/insights — flagship analytics hub (NEW)
+Three tabs, each a different lens on the same data. This is the page that makes your site more than a lookup tool.
+
+Tab 1 — Adaptation Boost (event study)
+The big one. Across every adapted series, plot median weekly sales in the 12 weeks before vs. 12 weeks after anime premiere. Filters: genre, MAL score band, studio, adaptation type (TV vs Movie vs OVA), year range. Below the curve, a table of the top 30 biggest lifters and bottom 30 (duds).
+→ New endpoint: GET /insights/adaptation-boost
+
+Tab 2 — MAL Score vs. Oricon Sales (scatter)
+Every series as a dot: MAL score (x) vs. total Oricon copies (y). Hover for title, click to open. Outliers labelled automatically. Residual quadrant labeled to show the "acclaimed/ignored" vs "massive/meh" split visually.
+→ New endpoint: GET /insights/score-vs-sales
+
+Tab 3 — Global vs. Domestic (quadrant)
+MAL members (x, global interest) vs. Oricon copies (y, domestic sales). Same quadrants but a different story: international hits Japan underrates vs. Japan-only giants.
+→ New endpoint: GET /insights/global-vs-domestic
+
+/genres and /genres/:genre (NEW)
+Genre explorer. Landing page: sortable table of all genres (series, copies, avg debut, median chart duration, adaptation %). Click a genre → detail page with top series, aggregate sales trend over time, biggest debuts, biggest adaptation lifters, and a genre-level adaptation rate chart.
+→ New endpoints: GET /genres, GET /genres/{genre}
+
+/studios and /studios/:studio (NEW)
+Studio lift rankings — a genuinely novel view. Landing: table of studios ranked by median adaptation boost, with # adaptations, median MAL score, total manga copies moved. Detail page: every adapted series by that studio with its lift, sortable.
+→ New endpoints: GET /studios, GET /studios/{studio}
+
+/authors and /authors/:author (NEW)
+Author leaderboard + profiles. Landing: authors ranked by total Oricon copies, # series, avg MAL score, chart consistency (low variance in weeks charted = reliable seller). Detail page: all their series with sparklines and total copies.
+→ New endpoints: GET /authors, GET /authors/{author}
+
+/adaptations (NEW — optional, nice discovery layer)
+Browse every adaptation in the DB — filter by year, season, type, studio, MAL score, and whether it produced a sales bump (once we compute that). Sort by "biggest boost" and it becomes a "which anime actually moved manga" list.
+→ New endpoint: GET /adaptations
+
+PART 3 — Navigation changes (Layout.jsx)
+Current: Latest · Leaderboards · Compare · Stats
+
+Proposed:
+
+text
+Latest · Insights · Browse ▾ · Leaderboards · Compare · Stats
+                └─ Genres
+                └─ Studios
+                └─ Authors
+                └─ Adaptations
+Browse dropdown keeps the header clean while exposing the 4 new discovery pages. Insights gets its own top-level slot because it's the flagship analytical page.
+
+New routes in App.jsx:
+
+text
+/insights
+/genres          /genres/:genre
+/studios         /studios/:studio
+/authors         /authors/:author
+/adaptations
+PART 4 — Backend endpoint checklist (all in api.py)
+Idea	Endpoints
+Adaptation boost	/insights/adaptation-boost
+Score vs sales	/insights/score-vs-sales
+Global vs domestic	/insights/global-vs-domestic
+Genre explorer	/genres, /genres/{genre}
+Studio lift	/studios, /studios/{studio}
+Authors	/authors, /authors/{author}
+Series signal & similar	/series/{id}/percentiles, /series/{id}/similar
+Leaderboards additions	/leaderboards/critics-vs-sales, /leaderboards/adaptation-boost, /leaderboards/studio-lift
+Stats additions	/stats/genres, /stats/studios, /stats/adaptation-rate
+Adaptation browser	/adaptations
+All of these are single SQL queries on series_metadata, series_adaptations, weekly_sales, weeks, volumes, editions — no schema changes, no new backfills.
+
+PART 5 — Suggested build order
+/insights/adaptation-boost + /insights page (Tab 1). Highest insight value, and it immediately powers a new Leaderboards tab and the Studio page. If you build only one thing, build this.
+
+/insights/score-vs-sales + Tab 2. Trivial once Tab 1 exists, and gives you the "acclaimed/ignored" leaderboard for free.
+
+/leaderboards/critics-vs-sales + Leaderboards tab. Two SQL queries, big payoff.
+
+/series/{id}/similar + SeriesPage strip. Improves existing page with no new route.
+
+Genre explorer. One nested set of pages, uses only series_metadata + existing sales tables.
+
+Studio lift pages. Uses series_adaptations.studios.
+
+Author pages. Uses series_metadata.authors.
+
+/series/{id}/percentiles + SeriesPage MAL card. Small, polish.
+
+Stats page additions.
+
+Compare page markers + rows.
+
+/adaptations browser (optional).
