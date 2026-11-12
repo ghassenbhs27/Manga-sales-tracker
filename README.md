@@ -64,6 +64,54 @@ Database: `manga_sales` (MySQL, `localhost:3306`, user `root`, no password).
 Pipe-delimited text columns (`genres`, `themes`, `demographics`, `authors`, `serializations`, `studios`)
 are split on `|` by the frontend.
 
+## Updating the data
+
+### Data source and synchronization
+
+The database is populated from a Google Sheet containing the weekly Oricon manga sales rankings. The source spreadsheet is maintained and updated weekly by its owner.
+
+**Important:** The local MySQL database is not automatically synchronized with the Google Sheet. New rankings added to the spreadsheet will not appear in the application until the database is refreshed.
+
+### Data update workflow
+
+The synchronization process follows these steps:
+
+1. The Google Sheet owner updates the source spreadsheet with the latest weekly rankings.
+2. `import_manga_mysql.py` reads the spreadsheet using the configured Google Sheets service account.
+3. The imported ranking data is stored in the local MySQL database (`manga_sales`).
+4. The FastAPI backend reads the updated database, making the new rankings available to the frontend.
+
+### Requirements
+
+Before running the importer, make sure that:
+
+- MySQL is running and the `manga_sales` database is available.
+- Google Sheets API access is configured.
+- The service account credentials file (`credentials.json`) is present in the project root.
+- The service account has access to the source spreadsheet.
+- The required Python dependencies are installed.
+
+### Important: Current importer behavior
+
+The current implementation of `import_manga_mysql.py` performs a **full rebuild** of the ranking data rather than an incremental synchronization.
+
+It clears existing ranking data before importing the spreadsheet contents again.
+
+Consequently:
+
+- Do not treat it as a routine incremental weekly update.
+- Back up the database before running it.
+- Ensure the complete source spreadsheet is accessible and importable.
+
+An incremental, non-destructive synchronization workflow is a planned improvement.
+
+### Verification
+
+After a successful import, verify that the API is serving the latest data:
+
+- `GET /health` — check API status and database row count.
+- `GET /weeks/latest` — retrieve the most recent imported ranking week.
+
 ## Key design decisions
 
 - **Editions are child rows of volumes.** The volume page aggregates them by default.
